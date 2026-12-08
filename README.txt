@@ -1,19 +1,2 @@
-# README – Standalone qgis2web Export
-
-This export is completely "self-contained".
-
-To view the map, simply open "index.html" by double-clicking it.
-No web server or additional software is required.
-
-The map works because all the required JavaScript libraries are included
-in the export. The application loads the GeoJSON layer data and their styles
-directly from the local files.
-
-## Publishing on a Website
-
-If you upload the entire folder to a web server, the map will work 
-immediately by opening the "index.html" file.
-
-Example:
-
-"https://www.example.com/my-map/index.html"
+# README – This is a webmap made with QGIS and exported with the help of qgis2web. It documents the locations of South Asian mosques in Hong Kong since the 1840s to the present day, with photographs and newspaper articles included.
+If you're here, clicking on index.html should open the site in question. Happy viewing!
