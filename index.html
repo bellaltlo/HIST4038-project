@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="./resources/ol.css">
+        <link rel="stylesheet" href="resources/fontawesome-all.min.css">
+        <link href="resources/photon-geocoder-autocomplete.min.css" rel="stylesheet">
+        <link rel="stylesheet" href="./resources/ol-layerswitcher.css">
+        <link rel="stylesheet" href="./resources/qgis2web.css">
+        <style>
+        html, body {
+            background-color: #ffffff;
+        }
+        .ol-control > * {
+            background-color: #f8f8f8!important;
+            color: #444444!important;
+            border-radius: 0px;
+        }
+        .ol-attribution a, .gcd-gl-input::placeholder, .search-layer-input-search::placeholder {
+            color: #444444!important;
+        }
+        .search-layer-input-search {
+            background-color: #f8f8f8!important;
+        }
+        .ol-control > *:focus, .ol-control >*:hover {
+            background-color: rgba(248, 248, 248, 0.7)!important;
+        } 
+        .ol-control {
+            background-color: rgba(255,255,255,.4) !important;
+            padding: 2px !important;
+        } 
+        </style>
+
+        <link rel="stylesheet" href="./custom_code/custom.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title></title>
+    </head>
+    <!-- ================= OPENLAYERS TIMELINE + HIDDEN POPUP ROWS START ================= -->
+<style>
+  /* Hides "year in" and "year out" rows from client popups while keeping data for the slider */
+  #popup-content tr:has(th, td) {
+    /* Fallback handled via JS below for 100% browser compatibility */
+  }
+  #timeline-container {
+    position: absolute;
+    bottom: 25px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    background: rgba(255, 255, 255, 0.95);
+    padding: 12px 20px;
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    font-family: Arial, sans-serif;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 320px;
+  }
+  #timeline-container button {
+    background: #2c3e50;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  #timeline-container button:hover {
+    background: #1a252f;
+  }
+  #year-slider {
+    flex-grow: 1;
+    cursor: pointer;
+  }
+  #year-display {
+    font-weight: bold;
+    font-size: 16px;
+    min-width: 45px;
+    text-align: center;
+    color: #2c3e50;
+  }
+</style>
+
+<div id="timeline-container">
+  <button id="play-btn">▶ Play</button>
+  <input type="range" id="year-slider" step="1">
+  <span id="year-display">All</span>
+  <button id="reset-btn">All</button>
+</div>
+
+<script>
+  window.addEventListener('load', function() {
+    setTimeout(initTimeline, 400);
+  });
+
+  function initTimeline() {
+    var targetSource = null;
+
+    for (var prop in window) {
+      try {
+        var obj = window[prop];
+        if (!obj) continue;
+        if (typeof obj.getSource === 'function') {
+          var src = obj.getSource();
+          if (src && typeof src.getFeatures === 'function' && src.getFeatures().length > 0) {
+            targetSource = src;
+            break;
+          }
+        }
+        if (typeof obj.getFeatures === 'function' && obj.getFeatures().length > 0) {
+          targetSource = obj;
+          break;
+        }
+      } catch (e) {}
+    }
+
+    if (!targetSource) return;
+
+    var allFeatures = targetSource.getFeatures().slice();
+    var inField = "date in";
+    var outField = "date out";
+
+    // Hide "date in" and "date out" rows from client popups
+    var popupContent = document.getElementById('popup-content');
+    if (popupContent) {
+      var observer = new MutationObserver(function() {
+        var rows = popupContent.querySelectorAll('tr');
+        rows.forEach(function(row) {
+          var label = row.textContent.toLowerCase().trim();
+          if (label.startsWith('date in') || label.startsWith('date out')) {
+            row.style.display = 'none';
+          }
+        });
+      });
+      observer.observe(popupContent, { childList: true, subtree: true });
+    }
+
+    function parseYear(val) {
+      if (val === null || val === undefined) return null;
+      var match = String(val).match(/\d{4}/); // Extracts 4-digit year (e.g. 1849 from 1849-05-14)
+      return match ? parseInt(match[0], 10) : null;
+    }
+
+    var minYear = Infinity;
+    var maxYear = -Infinity;
+
+    allFeatures.forEach(function(f) {
+      var yIn = parseYear(f.get(inField));
+      var yOut = parseYear(f.get(outField));
+      if (yIn !== null && yIn < minYear) minYear = yIn;
+      if (yIn !== null && yIn > maxYear) maxYear = yIn;
+      if (yOut !== null && yOut > maxYear) maxYear = yOut;
+    });
+
+    if (minYear === Infinity) minYear = 1849;
+    if (maxYear === -Infinity) maxYear = new Date().getFullYear();
+
+    var slider = document.getElementById('year-slider');
+    var display = document.getElementById('year-display');
+    var playBtn = document.getElementById('play-btn');
+    var resetBtn = document.getElementById('reset-btn');
+
+    slider.min = minYear;
+    slider.max = maxYear;
+    slider.value = minYear;
+
+    function filterByYear(selectedYear) {
+      targetSource.clear(true);
+
+      if (selectedYear === "ALL") {
+        targetSource.addFeatures(allFeatures);
+        display.textContent = "All";
+        return;
+      }
+
+      var sel = parseInt(selectedYear, 10);
+      var visibleFeatures = allFeatures.filter(function(f) {
+        var yIn = parseYear(f.get(inField));
+        var yOut = parseYear(f.get(outField));
+
+        var started = (yIn === null) || (yIn <= sel);
+        var notEnded = (yOut === null) || (yOut >= sel);
+        return started && notEnded;
+      });
+
+      targetSource.addFeatures(visibleFeatures);
+      display.textContent = sel;
+    }
+
+    slider.addEventListener('input', function() {
+      stopPlay();
+      filterByYear(this.value);
+    });
+
+    resetBtn.addEventListener('click', function() {
+      stopPlay();
+      filterByYear("ALL");
+    });
+
+    var playInterval = null;
+    function stopPlay() {
+      if (playInterval) {
+        clearInterval(playInterval);
+        playInterval = null;
+        playBtn.textContent = "▶ Play";
+      }
+    }
+
+    playBtn.addEventListener('click', function() {
+      if (playInterval) {
+        stopPlay();
+      } else {
+        playBtn.textContent = "⏸ Pause";
+        var current = parseInt(slider.value, 10);
+        if (display.textContent === "All" || current >= maxYear) {
+          current = minYear;
+        }
+        slider.value = current;
+        filterByYear(current);
+
+        playInterval = setInterval(function() {
+          var next = parseInt(slider.value, 10) + 1;
+          if (next > maxYear) {
+            stopPlay();
+          } else {
+            slider.value = next;
+            filterByYear(next);
+          }
+        }, 600); // Smooth speed (0.6s per year since 1849–present is ~175 years)
+      }
+    });
+  }
+</script>
+
+<!-- ================= OPENLAYERS TIMELINE + HIDDEN POPUP ROWS END ================= -->
+
+<!-- ================= WELCOME OVERLAY START ================= -->
+<div id="welcome-overlay" style="position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(15,23,42,0.75); z-index:99999; display:flex; align-items:center; justify-content:center; padding:20px; box-sizing:border-box; font-family:Arial,sans-serif;">
+  <div style="background:#ffffff; max-width:520px; width:100%; padding:32px; border-radius:14px; box-shadow:0 20px 45px rgba(0,0,0,0.4); text-align:center; color:#1e293b;">
+    <h1 style="margin:0 0 12px 0; font-size:24px; color:#0f172a;">Historical Mosques &amp; Temples (1849–Present)</h1>
+    <p style="margin:0 0 18px 0; font-size:15px; line-height:1.6; color:#475569;">
+      An interactive spatial timeline exploring the establishment, heritage, and historical records of mosques and temples from 1849 to the present day.
+    </p>
+    <div style="background:#f8fafc; border-radius:8px; padding:12px 16px; margin-bottom:18px; font-size:13px; color:#334155; text-align:left; line-height:1.5;">
+      <strong>How to explore:</strong><br>
+      &bull; Use the <strong>timeline slider</strong> at the bottom or press <strong>Play</strong> to watch sites appear across time.<br>
+      &bull; Click any <strong>marker</strong> on the map to view historical photos, addresses, and archival notes.
+    </div>
+    <p style="font-size:13px; color:#64748b; background:#f1f5f9; padding:10px 14px; border-radius:6px; margin:0 0 22px 0; line-height:1.5;">
+      Some locations in this map have missing/limited information. If you have anything you want to be added on the site, please contact the site owner at <a href="mailto:u3618016@connect.hku.hk" style="color:#2c3e50; font-weight:bold;">u3618016@connect.hku.hk</a>.
+    </p>
+    <button type="button" onclick="document.getElementById('welcome-overlay').remove();" style="background:#2c3e50; color:#ffffff; border:none; padding:12px 28px; font-size:16px; font-weight:bold; border-radius:8px; cursor:pointer;">Explore Map</button>
+  </div>
+</div>
+<!-- ================= WELCOME OVERLAY END ================= -->
+
+
+    <body>
+        <div id="map">
+            <div id="popup" class="ol-popup">
+                <a href="#" id="popup-closer" class="ol-popup-closer"></a>
+                <div id="popup-content"></div>
+            </div>
+        </div>
+        <script src="resources/qgis2web_expressions.js"></script>
+        <script src="./resources/functions.js"></script>
+        <script src="./resources/ol.js"></script>
+        <script src="./resources/ol-layerswitcher.js"></script>
+        <script src="resources/photon-geocoder-autocomplete.min.js"></script>
+        <script src="resources/olms.js"></script>
+        <script src="layers/mosquesandtemples_1.js"></script>
+        <script src="styles/mosquesandtemples_1_style.js"></script>
+        <script src="./layers/layers.js" type="text/javascript"></script> 
+        <script src="./resources/Autolinker.min.js"></script>
+        <script src="./resources/qgis2web.js"></script>        
+        <script src="./custom_code/custom.js"></script>
+    </body>
+</html>
