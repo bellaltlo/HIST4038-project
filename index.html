@@ -266,7 +266,23 @@
 </div>
 <!-- ================= WELCOME OVERLAY END ================= -->
 
-
+<script>
+  setInterval(function() {
+    var imgs = document.querySelectorAll('#popup-content img');
+    imgs.forEach(function(img) {
+      var src = img.getAttribute('src');
+      // Strips "_Users_bellalo_..._Images_newspapers_" or any OneDrive folder prefix so it finds your original filename
+      if (src && src.includes('_Users_bellalo_')) {
+        var parts = src.split('_');
+        var shortName = parts[parts.length - 1];
+        img.setAttribute('src', 'images/' + shortName);
+      }
+      img.onerror = function() {
+        this.style.display = 'none';
+      };
+    });
+  }, 300);
+</script>
     <body>
         <div id="map">
             <div id="popup" class="ol-popup">
